@@ -1,0 +1,24 @@
+version: '3.9'
+
+services:
+  terraform-rabbitmq:
+    build: .
+    container_name: terraform-rabbitmq
+    working_dir: /workspace
+
+    volumes:
+      - .:/workspace
+      - terraform_plugins:/plugins
+
+    environment:
+      TF_PLUGIN_CACHE_DIR: /plugins
+      TF_IN_AUTOMATION: "true"
+
+    entrypoint: ["/bin/sh", "-c"]
+
+    command: >
+      terraform init -upgrade &&
+      terraform apply -auto-approve
+
+volumes:
+  terraform_plugins:

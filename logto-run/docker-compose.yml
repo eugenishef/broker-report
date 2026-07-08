@@ -1,0 +1,54 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: logto-postgres
+    restart: unless-stopped
+    ports:
+      - "5433:5433"
+    environment:
+      POSTGRES_USER: logto
+      POSTGRES_PASSWORD: logto
+      POSTGRES_DB: logto
+    volumes:
+      - logto_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U logto"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+#  admin/"J\9lT5NgF6}
+  logto:
+    image: svhd/logto:1.37.1
+    container_name: logto
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3001:3001"   # Core (OIDC + API)
+      - "3002:3002"   # Admin Console
+    environment:
+      DB_URL: postgres://logto:logto@postgres:5432/logto
+      NODE_ENV: production
+      TRUST_PROXY_HEADER: "true"
+      # ENDPOINT: https://auth.твойдомен.ru        # обязательно в проде
+      # ADMIN_ENDPOINT: https://admin.твойдомен.ru # обязательно в проде
+    entrypoint: ["sh", "-c"]
+    command: >
+      "until nc -z postgres 5432; do echo '⏳ Waiting for PostgreSQL...'; sleep 2; done &&
+       echo 'Running database seed...' &&
+       npm run cli db seed -- --swe &&
+       echo 'Starting Logto...' &&
+       npm start"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/.well-known/openid-configuration"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+volumes:
+  logto_pg_data:

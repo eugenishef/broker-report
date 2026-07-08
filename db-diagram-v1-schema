@@ -1,0 +1,244 @@
+// Use DBML to define your database structure
+// Docs: https://dbml.dbdiagram.io/docs
+
+Table draft.draft_session {
+  id uuid [primary key]
+  vendor_id uuid [ref: > classifiers.vendor.id]
+  ksr_node_id uuid [ref: > classifiers.ksr_node.id]
+  gost_id uuid [ref: > classifiers.gost.id]
+  status_id uuid [not null ,ref: > classifiers.session_status.id]
+  creator_username varchar [not null]
+  updater_username varchar
+  create_date timestamp [not null]
+  update_date timestamp
+  committed_at timestamp
+
+  Note: 'Сессия работы оператора, черновик'
+}
+
+Table draft.draft_material {
+  id uuid [primary key]
+  session_id uuid [not null, ref: > draft.draft_session.id]
+  name varchar
+  article_number varchar
+  creator_username varchar [not null]
+  updater_username varchar
+  create_date timestamp [not null]
+  update_date timestamp
+  material_id uuid
+  errors jsonb
+
+  Note: 'Строка черновика == один материал'
+}
+
+Table draft.draft_material_attribute {
+  id uuid [primary key]
+  draft_material_id uuid [not null, ref: > draft.draft_material.id]
+  user_attribute jsonb
+  gip_attribute jsonb
+  ksr_attribute jsonb
+
+  Note: 'Значения атрибутов в строке черновика'
+}
+
+Table draft.draft_material_attribute_errors {
+  id uuid [primary key]
+  draft_material_attribute_id uuid [not null, ref: > draft.draft_material_attribute.id]
+  gip_attribute_error jsonb
+  ksr_attribute_error jsonb
+
+  Note: 'Ошибки выявленные после валидации черновика'
+}
+
+Table draft.imported_pricelist {
+  id uuid [primary key]
+  vendor_id uuid [not null, ref: > classifiers.vendor.id]
+  file_name varchar [not null]
+  file_path varchar [not null]
+  creator_username varchar [not null]
+  updater_username varchar
+  create_date timestamp [not null]
+  update_date timestamp
+
+  Note: 'Метаданные по загруженноме прайслисту'
+}
+
+Table draft.content {
+  id uuid [primary key]
+  pricelist_id uuid [not null, ref: > draft.imported_pricelist.id]
+  artice varchar
+  name varchar
+  okei_unit_id uuid [ref: > classifiers.okei_unit.id]
+  price integer
+  status_id uiid [not null, ref: > classifiers.content_status.id]
+  session_id uuid
+
+  Note: 'Содержимое прайск листа'
+}
+
+//схема classifiers/nsi
+
+Table classifiers.dictionary_type {
+  id uuid [primary key]
+  dictinary_name varchar [not null]
+  valid_from date [not null]
+  valid_to date
+  is_active bool [not null, default: true]
+
+  Note: 'Саправочник типов классификатора'
+}
+
+Table classifiers.dictionary_version {
+  id uuid [primary key]
+  dictinary_type_id uuid [not null, ref: > classifiers.dictionary_type.id]
+  version_number varchar [not null]
+  valid_from date [not null]
+  valid_to date
+  is_active bool [not null, default: true]
+
+  Note: 'Саправочник версий для классификатора'
+}
+
+Table classifiers.okpd2 {
+  id uuid [primary key]
+  code varchar [not null]
+  name varchar [not null]
+  parent_id uuid [ref: > classifiers.okpd2.id]
+  version_id uuid [not null, ref: > classifiers.dictionary_version.id]
+  valid_from date [not null]
+  valid_to date
+  is_active bool [not null, default: true]
+
+  Note: 'Общероссийский классификатор продукции по видам сведений'
+}
+
+Table classifiers.ksr_node {
+  id uuid [primary key]
+  code varchar [not null]
+  name varchar [not null]
+  parent_id uuid [ref: > classifiers.ksr_node.id]
+  okpd2_id uuid [ref: > classifiers.okpd2.id]
+  version_id uuid [not null, ref: > classifiers.dictionary_version.id]
+  level int4
+  valid_from date [not null]
+  valid_to date
+  is_active bool [not null, default: true]
+  node_type_id uuid [not null, ref: > classifiers.ksr_node_types.id]
+
+  Note: 'Классификатор строительных ресурсов (КСР)'
+}
+
+Table classifiers.ksr_node_types {
+  id uuid [primary key]
+  code varchar [not null]
+  name varchar [not null]
+
+  Note: 'Типы узлов КСР'
+}
+
+Table classifiers.okei_unit {
+  id uuid [primary key]
+  code varchar [not null]
+  name varchar [not null]
+  symbol varchar
+  version_id uuid [not null, ref: > classifiers.dictionary_version.id]
+  parent_id uuid [ref: > classifiers.okei_unit.id]
+
+  Note: 'Общероссийский классификатор единиц измерения'
+}
+
+Table classifiers.ksr_template_item {
+  id uuid [primary key]
+  ksr_node_id uuid [not null, ref: > classifiers.ksr_node.id]
+  attribute_id uuid [not null, ref: > classifiers.attribute_item.id]
+  is_fixed bool [not null, default: false]
+  default_value varchar
+  is_required bool [not null, default: false]
+  sort_order int [not null, default: 0]
+  valid_from date [not null]
+  valid_to date
+
+  Note: 'Шаблон узла КСР'
+}
+
+Table classifiers.attribute_item {
+  id uuid [primary key]
+  name varchar [not null]
+  okei_unit_id uuid [not null, ref: > classifiers.okei_unit.id]
+  origin varchar [not null, default: 'user']
+
+  Note: 'Справочник характеристик(атрибутов)'
+}
+
+Table classifiers.session_status {
+  id uuid [primary key]
+  code integer [not null]
+  name varchar [not null]
+
+  Note: 'Статусы для черновика'
+}
+
+Table classifiers.vendor {
+  id uuid [primary key]
+  name varchar
+  short_name varchar
+  inn varchar [not null, unique]
+  kpp varchar
+  is_active bool [not null, default: true]
+  is_producer bool [not null, default: false]
+  is_seller bool [not null, default: false]
+
+  Note: 'Справочник вендоров'
+}
+
+Table classifiers.gost {
+  id uuid [primary key]
+  name varchar [not null]
+  code integer [not null]
+  is_active bool [not null, default: true]
+}
+
+Table classifiers.gip_group {
+  id uuid [primary key]
+  category varchar
+  parent_id uiid [ref: > classifiers.gip_group.id]
+  name varchar [not null]
+  code varchar [not null]
+  level int4
+  valid_from date [not null]
+  valid_to date
+
+  Note: 'Группа обязательных атрибутов от ГИПа'
+}
+
+Table classifiers.gip_group_ksr {
+  id uuid [primary key]
+  ksr_node_id uuid [not null, ref: > classifiers.ksr_node.id]
+  gip_group_id uuid [not null, ref: > classifiers.gip_group.id]
+  valid_from date [not null]
+  valid_to date
+
+  Note: 'Линковочная таблица обязательных атрибутов от ГИПа'
+}
+
+Table classifiers.gip_group_attribute_mapping {
+  id uuid [primary key]
+  gip_group_id uuid [not null, ref: > classifiers.gip_group.id]
+  attribute_id uuid [not null, ref: > classifiers.attribute_item.id]
+  valid_from date [not null]
+  valid_to date
+
+  Note: 'Линковочная таблица группы характеристик ГИПа с атрибутами'
+}
+
+Table classifiers.content_status {
+  id uuid [primary key]
+  code integer [not null]
+  name varchar [not null]
+
+  Note: 'Статусы для содержания прайслиста'
+}
+
+
+
+

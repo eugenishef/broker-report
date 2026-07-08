@@ -1,0 +1,57 @@
+{
+  "vhosts": [
+    { "name": "broker-vhost" }
+  ],
+  "exchanges": [
+    {
+      "name": "broker-report.transactions.topic",
+      "vhost": "broker-vhost",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false
+    },
+    {
+      "name": "broker-report.dlx.exchange",
+      "vhost": "broker-vhost",
+      "type": "fanout",
+      "durable": true,
+      "auto_delete": false
+    }
+  ],
+  "queues": [
+    {
+      "name": "broker-report-input.queue",
+      "vhost": "broker-vhost",
+      "durable": true,
+      "arguments": {
+        "x-queue-type": "quorum",
+        "x-dead-letter-exchange": "broker-report.dlx.exchange"
+      }
+    },
+    {
+      "name": "broker-report-input.retry.queue",
+      "vhost": "broker-vhost",
+      "durable": true,
+      "arguments": {
+        "x-message-ttl": 60000,
+        "x-dead-letter-exchange": "broker-report.transactions.topic"
+      }
+    }
+  ],
+  "bindings": [
+    {
+      "source": "broker-report.transactions.topic",
+      "vhost": "broker-vhost",
+      "destination": "broker-report-input.queue",
+      "destination_type": "queue",
+      "routing_key": "transaction.input.report"
+    },
+    {
+      "source": "broker-report.transactions.topic",
+      "vhost": "broker-vhost",
+      "destination": "broker-report-input.retry.queue",
+      "destination_type": "queue",
+      "routing_key": "broker-report-input.retry.queue"
+    }
+  ]
+}

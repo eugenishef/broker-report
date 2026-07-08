@@ -1,0 +1,84 @@
+Table draft_session {
+  id uuid [primary key, not null]
+  vendor_id uuid
+  ksr_node_id uuid
+  gost_id uuid
+  status_id uuid [not null]
+  creator_username varchar [not null]
+  updater_username varchar
+  create_date timestamp [not null]
+  update_date timestamp
+  committed_at timestamp
+
+  Note: 'Сессия работы оператора, черновик'
+}
+
+Table draft_material {
+  id uuid [primary key, not null]
+  session_id uuid [not null]
+  name varchar
+  article_number varchar
+  creator_username varchar [not null]
+  updater_username varchar
+  create_date timestamp [not null]
+  update_date timestamp
+  status_id uuid [not null]
+  material_id uuid
+  errors jsonb
+
+  Note: 'Строка черновика == один материал'
+}
+
+Table draft_material_ksr_template {
+  id uuid [primary key, not null]
+  draft_material_id uuid [not null]
+  characteristic_id uuid
+  characteristic_value varchar
+  characteristic_value_from varchar
+  characteristic_value_to varchar
+  is_fixed bool [not null]
+
+  Note: 'Характеристики КСР в черновике'
+}
+
+Table draft_material_gip_droup {
+  id uuid [primary key, not null]
+  draft_material_id uuid [not null]
+  characteristic_id uuid
+  characteristic_value varchar
+  characteristic_value_from varchar
+  characteristic_value_to varchar
+
+  Note: 'Характеристики добавленные пользователем в черновике'
+}
+
+Table draft_material_user_group {
+  id uuid [primary key, not null]
+  draft_material_id uuid [not null]
+  characteristic_id uuid
+  characteristic_value varchar
+  characteristic_value_from varchar
+  characteristic_value_to varchar
+
+  Note: 'Характеристики добавленные пользователем в черновике'
+}
+
+Table status_refbook {
+  id uuid [primary key, not null]
+  code integer [not null]
+  name varchar [not null]
+
+  Note: 'Статус черновика'
+}
+
+Ref: "draft_session"."id" < "draft_material"."session_id"
+
+Ref: "status_refbook"."id" < "draft_session"."status_id"
+
+Ref: "draft_material"."id" < "draft_material_ksr_template"."draft_material_id"
+
+Ref: "draft_material"."id" < "draft_material_gip_droup"."draft_material_id"
+
+Ref: "draft_material"."id" < "draft_material_user_group"."draft_material_id"
+
+Ref: "status_refbook"."id" < "draft_material"."status_id"

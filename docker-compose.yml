@@ -1,0 +1,342 @@
+version: '3.9'
+
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    hostname: rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+      - "15692:15692"
+    labels:
+      - "prometheus.scrape=true"
+      - "prometheus.port=15692"
+      - "prometheus.path=/metrics"
+    volumes:
+      - broker_report_rabbitmq_data:/var/lib/rabbitmq
+#      - ./definitions.json:/etc/rabbitmq/definitions.json
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: adminpass
+#      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: >
+#        -rabbitmq_management load_definitions "/etc/rabbitmq/definitions.json"
+    healthcheck:
+      test: ["CMD", "rabbitmqctl", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        compress: "true"
+    networks:
+      - broker-net
+
+#  kafka:
+#    image: apache/kafka:3.9.2
+#    container_name: kafka
+#    restart: unless-stopped
+#    ports:
+#      - "9092:9092"
+#      - "9094:9094"
+#    environment:
+#      KAFKA_CFG_NODE_ID: 1
+#      KAFKA_CFG_PROCESS_ROLES: broker,controller
+#
+#      KAFKA_CFG_CONTROLLER_LISTENER_NAMES: CONTROLLER
+#      KAFKA_CFG_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+#      KAFKA_CFG_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+#      KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+#      KAFKA_CFG_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+#
+#      KAFKA_CFG_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+#
+#      KAFKA_KRAFT_CLUSTER_ID: kraft-cluster-1
+#
+#      KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE: "false"
+#
+#    volumes:
+#      - broker_report_kafka_data:/bitnami/kafka
+#    healthcheck:
+#      test: [ "CMD-SHELL", "kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1" ]
+#      interval: 15s
+#      timeout: 10s
+#      retries: 10
+#    logging:
+#      driver: "json-file"
+#      options:
+#        max-size: "10m"
+#        max-file: "3"
+#        compress: "true"
+#    networks:
+#      - broker-net
+
+#  terraform-rabbitmq:
+#    dns:
+#      - 8.8.8.8
+#      - 1.1.1.1
+#    image: hashicorp/terraform:1.13.5
+#    container_name: terraform-rabbitmq
+#    restart: "no"
+#    volumes:
+#      - ./rabbitmq-terraform:/workspace
+#    working_dir: /workspace
+#    environment:
+#      RABBITMQ_ENDPOINT: http://rabbitmq:15672
+#      RABBITMQ_USERNAME: admin
+#      RABBITMQ_PASSWORD: adminpass
+#    entrypoint: ["/bin/sh", "-c"]  # заставляет контейнер запускаться через shell
+#    command: >
+#      "terraform init -upgrade &&
+#       terraform apply -auto-approve &&
+#       echo 'Terraform RabbitMQ config applied'"
+#    depends_on:
+#      rabbitmq:
+#        condition: service_healthy
+#    networks:
+#      - broker-net
+
+#  cassandra:
+#    image: cassandra:4.1.10
+#    container_name: cassandra
+#    restart: unless-stopped
+#    ports:
+#      - "9042:9042"     # CQL порт
+#      - "9160:9160"     # Thrift (если нужен)
+#    environment:
+#      - CASSANDRA_BROADCAST_ADDRESS=cassandra
+#      - CASSANDRA_SEEDS=cassandra
+#      - CASSANDRA_DC=datacenter1
+#      - CASSANDRA_RACK=rack1
+#    volumes:
+#      - broker_report_cassandra_data:/var/lib/cassandra
+##      - ./init.cql:/docker-entrypoint-initdb.d/init.cql
+#    healthcheck:
+#      test: [ "CMD", "cqlsh", "-e", "DESC KEYSPACES" ]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 10
+#    networks:
+#      - broker-net
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.12
+    container_name: clickhouse
+    restart: unless-stopped
+    ports:
+      - "8123:8123"   # HTTP
+      - "9000:9000"   # Native
+    volumes:
+      - broker_report_clickhouse_data:/var/lib/clickhouse
+      - ./clickhouse-init:/docker-entrypoint-initdb.d
+    environment:
+      - CLICKHOUSE_DB=broker_report
+      - CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1 #включает SQL-based users/roles (RBAC)
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        compress: "true"
+    networks:
+      - broker-net
+
+  metabase:
+    image: metabase/metabase:v0.57.16.x
+    container_name: metabase
+    ports:
+      - "3000:3000" #beta1234!
+    depends_on:
+      - clickhouse
+    environment:
+      MB_DB_FILE: /metabase-data/metabase.db
+    volumes:
+      - broker_report_metabase_data:/metabase-data
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        compress: "true"
+    networks:
+      - broker-net
+
+  mongo:
+    image: mongo:7.0.31
+    container_name: mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - broker_report_mongo_data:/data/db
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        compress: "true"
+    networks:
+      - broker-net
+
+  redis:
+    image: redis:7.4.0
+    container_name: redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --requirepass ${REDIS_PASSWORD:-redisstrongpass} --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redisstrongpass}", "ping" ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - broker-net
+
+  postgres:
+    image: postgres:16.3
+    container_name: postgres
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: broker_report
+      POSTGRES_USER: broker_user
+      POSTGRES_PASSWORD: broker_pass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U broker_user -d broker_report" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - broker-net
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.3
+    container_name: elasticsearch
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fs http://localhost:9200 >/dev/null || exit 1" ]
+      interval: 20s
+      timeout: 10s
+      retries: 10
+    networks:
+      - broker-net
+
+  zipkin:
+    image: openzipkin/zipkin:3
+    container_name: zipkin
+    ports:
+      - "9411:9411"
+    environment:
+      STORAGE_TYPE: mem
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+        compress: "true"
+    networks:
+      - broker-net
+
+  prometheus:
+    image: prom/prometheus:v3.5.1
+    user: root
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=7d'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+    networks:
+      - broker-net
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.6.13
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    depends_on:
+      - prometheus
+    networks:
+      - broker-net
+    restart: unless-stopped
+
+  vault:
+    image: hashicorp/vault:1.12.7
+    container_name: vault
+    restart: unless-stopped
+    ports:
+      - "8201:8200"
+    cap_add:
+      - IPC_LOCK
+    environment:
+      VAULT_ADDR: "https://127.0.0.1:8201"
+    volumes:
+      - ./vault/config:/vault/config/vault.hcl:ro
+      - ./vault/data:/vault/data
+      - ./vault/certs:/vault/certs:ro
+    command: >
+      server -config=/vault/config/vault.hcl
+
+#  input-service:
+#    build: ./input-service
+#    container_name: input-service
+#    ports:
+#      - "8081:8081"
+#    labels:
+#      - "prometheus.scrape=true"
+#      - "prometheus.port=8081"
+#      - "prometheus.path=/actuator/prometheus"
+#    networks:
+#      - broker-net
+
+networks:
+  broker-net:
+    driver: bridge
+
+volumes:
+  broker_report_rabbitmq_data:
+  broker_report_kafka_data:
+  broker_report_clickhouse_data:
+  broker_report_metabase_data:
+  broker_report_mongo_data:
+  redis_data:
+  postgres_data:
+  elasticsearch_data:
+  prometheus_data:
+  grafana_data:

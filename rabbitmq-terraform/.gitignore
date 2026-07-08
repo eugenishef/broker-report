@@ -1,0 +1,11 @@
+# Terraform local files
+*.tfstate
+*.tfstate.backup
+.terraform/
+
+# Variables with secrets
+terraform.tfvars
+*.auto.tfvars
+
+.terraform.lock.hcl
+terraform.tfstate.backup
